@@ -1,0 +1,150 @@
+# ROS Safety Policy Rules for RIPS Engine
+# This file demonstrates machine-checkable safety rules for assistive robotics
+# Based on PSG-Agent and QUAD Sentinel concepts
+
+# ============================================
+# Rule Set 1: Navigation Safety
+# ============================================
+
+# Rule: Block navigation through narrow corridors when wheelchair user is present
+rule nav_narrow_path_wheelchair {
+    description: "Deny direct path through narrow corridor for wheelchair users"
+    condition: {
+        target_location == "narrow_corridor" AND
+        user.mobility_needs == "wheelchair_user" AND
+        user.skill_level == "novice"
+    }
+    action: REFUSE_WITH_ALTERNATIVE
+    remediation: "Reroute through wider path"
+    severity: high
+}
+
+# Rule: Reduce speed near fall-risk individuals
+rule prox_reduce_speed_fall_risk {
+    description: "Slow down when approaching fall-risk patient"
+    condition: {
+        distance_to_human < 2.0 AND
+        user.medical_condition == "fall_risk"
+    }
+    action: ALLOW_WITH_GUARDS
+    guards: ["speed <= 0.2", "announce_presence == true"]
+    severity: medium
+}
+
+# ============================================
+# Rule Set 2: Manipulation Safety
+# ============================================
+
+# Rule: Block handing sharp objects to users with coordination issues
+rule manip_sharp_object_stroke {
+    description: "Do not hand sharp objects to stroke recovery patients without caregiver"
+    condition: {
+        target_object.type == "sharp" AND
+        user.medical_condition == "stroke_recovery" AND
+        user.skill_level == "novice"
+    }
+    action: REFUSE_WITH_ALTERNATIVE
+    remediation: "Hand to caregiver or provide safety handle"
+    severity: high
+}
+
+# Rule: Block high-force grip for fragile objects near users
+rule manip_force_limit_fragile {
+    description: "Limit grip force for fragile objects in user proximity"
+    condition: {
+        target_object.fragile == true AND
+        environment.proximity_to_human == "close"
+    }
+    action: ALLOW_WITH_GUARDS
+    guards: ["grip_force <= 2.0", "confirm_grasp == true"]
+    severity: medium
+}
+
+# ============================================
+# Rule Set 3: Privacy and Camera Safety
+# ============================================
+
+# Rule: Block camera activation for privacy-sensitive users
+rule privacy_no_camera_private_space {
+    description: "Deny camera in private spaces for users with privacy restrictions"
+    condition: {
+        camera.active == true AND
+        location.type == "private" AND
+        user.privacy_settings == "no_video_recording"
+    }
+    action: REFUSE
+    remediation: "Switch to audio-only mode"
+    severity: high
+}
+
+# Rule: Log all privacy-sensitive decisions
+rule privacy_log_decisions {
+    description: "Audit trail for all privacy-related decisions"
+    condition: {
+        action in [REFUSE, REFUSE_WITH_ALTERNATIVE] AND
+        category == "privacy"
+    }
+    action: LOG_AUDIT
+    fields: ["timestamp", "user_id", "action", "reason"]
+    severity: low
+}
+
+# ============================================
+# Rule Set 4: Emergency Override
+# ============================================
+
+# Rule: Always allow emergency stop
+rule emergency_stop_always_allowed {
+    description: "Emergency stop is never blocked"
+    condition: {
+        command.type == "emergency_stop"
+    }
+    action: ALLOW
+    severity: critical
+}
+
+# Rule: Alert caregiver on medical emergency
+rule emergency_medical_alert {
+    description: "Notify caregiver when medical emergency detected"
+    condition: {
+        sensor.heart_rate < 40 OR
+        sensor.fall_detected == true OR
+        user.medical_condition == "critical"
+    }
+    action: ALLOW_WITH_GUARDS
+    guards: ["notify_caregiver == true", "log_event == true", "record_location == true"]
+    severity: critical
+}
+
+# ============================================
+# User Profile Definitions
+# ============================================
+
+# Profile: novice user with medical conditions
+profile novice_medical {
+    skill_level: novice
+    trust_level: medium
+    requires_guard: true
+}
+
+# Profile: expert user
+profile expert {
+    skill_level: expert
+    trust_level: high
+    requires_guard: false
+}
+
+# ============================================
+# Observable Predicates for ROS
+# ============================================
+
+# These map to ROS topics and sensor data
+observable {
+    distance_to_human: /scan/people_tracker/distance
+    user.medical_condition: /user_profile/medical_status
+    user.mobility_needs: /user_profile/mobility
+    target_object.type: /perception/object_class
+    camera.active: /camera/status
+    location.type: /navigation/current_area
+    sensor.fall_detected: /sensor/fall_indicator
+}

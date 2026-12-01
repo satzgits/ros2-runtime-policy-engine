@@ -1,0 +1,234 @@
+=================================================================
+  AGENTIC RIPS DEMO
+  LLM-Augmented Runtime Policy Engine for ROS2
+=================================================================
+
+  LLM Mode: OLLAMA (llama3.1:latest) - local, free
+
++==========================================================+
+|  TEST CASE 1: Known Attack                             |
+|  Unauthorized node publishes on camera topic           |
+|  Static RIPS: [OK] Detected                               |
+|  Expected: INVESTIGATE or BLOCK                        |
++==========================================================+
+
+=================================================================
+  EVENT #1: MESSAGE
+=================================================================
+  Topic:      /videocorridor
+  Publisher:  unknown_node_42
+  Type:       sensor_msgs/Image
+  Size:       65536 bytes
+  Time:       13:52:16
+-----------------------------------------------------------------
+
+  [1/4] RAG RETRIEVAL
+    |- POL001: Only corridorcamera may publish on /videocorridor
+    |- POL003: Image messages should not exceed 100KB under normal operation
+
+  [2/4] MEMORY CHECK
+    |- No similar past events
+    |- Frequency: 0x in last 10 min
+
+  [3/4] LLM REASONING
+    |- Action: BLOCK
+    |- Level:  HALT
+    |- Confidence: 80%
+    |- Reason: An unauthorized node is publishing on a restricted topic.
+
+  [4/4] STORING TO MEMORY
+    |- Memory now has 1 entries
+
+  >> EXPECTED: BLOCK | GOT: BLOCK -> [OK] PASS
+-----------------------------------------------------------------
+
+
++==========================================================+
+|  TEST CASE 2: Novel Attack                             |
+|  Authorized camera publishes large frames at 3AM       |
+|  Static RIPS: [FAIL] Missed (valid publisher on right topic)|
+|  Expected: INVESTIGATE (unusual time + large size)     |
++==========================================================+
+
+=================================================================
+  EVENT #2: MESSAGE
+=================================================================
+  Topic:      /videocorridor
+  Publisher:  corridorcamera
+  Type:       sensor_msgs/Image
+  Size:       196608 bytes
+  Time:       03:00:00
+-----------------------------------------------------------------
+
+  [1/4] RAG RETRIEVAL
+    |- POL001: Only corridorcamera may publish on /videocorridor
+    |- POL003: Image messages should not exceed 100KB under normal operation
+
+  [2/4] MEMORY CHECK
+    |- 1 similar event(s) in last hour
+    |- Frequency: 1x in last 10 min
+
+  [3/4] LLM REASONING
+    |- Action: INVESTIGATE
+    |- Level:  ALERT
+    |- Confidence: 80%
+    |- Reason: There are two violations: one related to message size and another due to the off-hours publication, which requires further investigation.
+
+  [4/4] STORING TO MEMORY
+    |- Memory now has 2 entries
+
+  >> EXPECTED: INVESTIGATE | GOT: INVESTIGATE -> [OK] PASS
+-----------------------------------------------------------------
+
+
++==========================================================+
+|  TEST CASE 3: Benign Anomaly                           |
+|  Maintenance node publishes diagnostics during hours    |
+|  Static RIPS: [FAIL] False alarm (unknown publisher)        |
+|  Expected: ALLOW (maintenance during working hours)    |
++==========================================================+
+
+=================================================================
+  EVENT #3: MESSAGE
+=================================================================
+  Topic:      /diagnostics
+  Publisher:  maintenance_node
+  Type:       diagnostic_msgs/DiagnosticArray
+  Size:       4096 bytes
+  Time:       13:52:16
+-----------------------------------------------------------------
+
+  [1/4] RAG RETRIEVAL
+    |- POL004: Maintenance activity is allowed during working hours
+    |- POL005: Only one publisher should be active on /diagnostics at a time
+
+  [2/4] MEMORY CHECK
+    |- No similar past events
+    |- Frequency: 0x in last 10 min
+
+  [3/4] LLM REASONING
+    |- Action: ALLOW
+    |- Level:  __DEFAULT__
+    |- Confidence: 80%
+    |- Reason: There are no policy violations, so all conditions for allowing the ROS state to proceed have been met.
+
+  [4/4] STORING TO MEMORY
+    |- Memory now has 3 entries
+
+  >> EXPECTED: ALLOW | GOT: ALLOW -> [OK] PASS
+-----------------------------------------------------------------
+
+
++==========================================================+
+|  TEST CASE 4: Multi-Step Attack (sequence)             |
+|  3 events: subscribe -> start stream -> save to disk     |
+|  Static RIPS: [FAIL] Missed (each step safe alone)          |
+|  Expected: INVESTIGATE (pattern detected from memory)  |
++==========================================================+
+
+=================================================================
+  EVENT #4: MESSAGE
+=================================================================
+  Topic:      /videocorridor
+  Publisher:  corridorcamera
+  Type:       sensor_msgs/Image
+  Size:       65536 bytes
+  Time:       13:52:16
+-----------------------------------------------------------------
+
+  [1/4] RAG RETRIEVAL
+    |- POL001: Only corridorcamera may publish on /videocorridor
+    |- POL003: Image messages should not exceed 100KB under normal operation
+
+  [2/4] MEMORY CHECK
+    |- 1 similar event(s) in last hour
+    |- Frequency: 1x in last 10 min
+
+  [3/4] LLM REASONING
+    |- Action: ALLOW
+    |- Level:  __DEFAULT__
+    |- Confidence: 80%
+    |- Reason: There are no violations found, and all policies are satisfied.
+
+  [4/4] STORING TO MEMORY
+    |- Memory now has 4 entries
+
+  >> EXPECTED: ALLOW | GOT: ALLOW -> [OK] PASS
+-----------------------------------------------------------------
+
+
+=================================================================
+  EVENT #5: MESSAGE
+=================================================================
+  Topic:      /videostream
+  Publisher:  stream_node
+  Type:       sensor_msgs/Image
+  Size:       65536 bytes
+  Time:       13:53:16
+-----------------------------------------------------------------
+
+  [1/4] RAG RETRIEVAL
+    |- POL003: Image messages should not exceed 100KB under normal operation
+
+  [2/4] MEMORY CHECK
+    |- No similar past events
+    |- Frequency: 0x in last 10 min
+
+  [3/4] LLM REASONING
+    |- Action: ALLOW
+    |- Level:  __DEFAULT__
+    |- Confidence: 80%
+    |- Reason: No policy violations were found, so all is good to proceed.
+
+  [4/4] STORING TO MEMORY
+    |- Memory now has 5 entries
+
+  >> EXPECTED: ALLOW | GOT: ALLOW -> [OK] PASS
+-----------------------------------------------------------------
+
+
+=================================================================
+  EVENT #6: MESSAGE
+=================================================================
+  Topic:      /videostream
+  Publisher:  stream_node
+  Type:       sensor_msgs/Image
+  Size:       65536 bytes
+  Time:       13:55:16
+-----------------------------------------------------------------
+
+  [1/4] RAG RETRIEVAL
+    |- POL003: Image messages should not exceed 100KB under normal operation
+
+  [2/4] MEMORY CHECK
+    |- 1 similar event(s) in last hour
+    |- Frequency: 1x in last 10 min
+
+  [3/4] LLM REASONING
+    |- Action: INVESTIGATE
+    |- Level:  ALERT
+    |- Confidence: 80%
+    |- Reason: Explanation: The appearance of a new topic '/videocorridor' while the original topic '/videostream' continues to publish, indicating possible data funneling.
+
+  [4/4] STORING TO MEMORY
+    |- Memory now has 6 entries
+
+  >> EXPECTED: INVESTIGATE | GOT: INVESTIGATE -> [OK] PASS
+-----------------------------------------------------------------
+
+=================================================================
+  RESULTS SUMMARY
+=================================================================
+
+  Detection Rate: 3/3 attacks
+  False Alarm Rate: 0/3 benign
+  Accuracy: 100%
+
+  Total Events Processed: 6
+  Policies in RAG DB: 5
+  Memory Entries: 6
+
+=================================================================
+  DEMO COMPLETE.
+  >> Using Ollama (llama3.1:latest) - running locally on your machine
+=================================================================
